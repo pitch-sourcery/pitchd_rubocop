@@ -52,6 +52,11 @@ module RuboCop
           return unless indexed?
           return unless node.receiver.nil? && node.first_argument&.sym_type?
 
+          # A resource that routes no action (`only: []`) needs no controller:
+          # it is only a path segment for the resources nested inside it.
+          actions = routed_actions(node)
+          return if actions&.empty?
+
           controller = controller_name(node)
           return if controller.nil?
 
@@ -59,13 +64,13 @@ module RuboCop
           return add_offense(node.first_argument, message: controller_message(controller)) if declaration.nil?
           return unless declaration.is_a?(Rubydex::Class) && mixins_resolved?(declaration)
 
-          check_actions(node, declaration)
+          check_actions(node, declaration, actions)
         end
 
         private
 
-        def check_actions(node, declaration)
-          actions = routed_actions(node)
+        # `actions` is nil when the list is computed and cannot be read.
+        def check_actions(node, declaration, actions)
           return if actions.nil?
 
           actions.reject { |action| declaration.find_member("#{action}()") }.each do |action|
@@ -107,10 +112,12 @@ module RuboCop
         end
 
         # Outermost first. A nested `resources` block does not change the
-        # module unless it says `module:`; `namespace` always does.
+        # module unless it says `module:`; `namespace` always does. The call's
+        # own block is not an enclosing one: `controller_name` adds its `module:`.
         def enclosing_modules(node)
           node.each_ancestor(:block).filter_map do |block|
             send_node = block.send_node
+            next if send_node.equal?(node)
             next unless send_node.receiver.nil? && SCOPING_METHODS.include?(send_node.method_name)
 
             if option(send_node, :module)

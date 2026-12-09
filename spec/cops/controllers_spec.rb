@@ -88,9 +88,9 @@ RSpec.describe RuboCop::Cop::Pitchd::DeepNestedResources, :config do
         resources :projects do
           resources :tasks do
             resources :comments do
-            ^^^^^^^^^ Nested 3 deep. Use `shallow: true`, or split this into a top-level resource.
+            ^^^^^^^^^ Nested 3 id levels deep. Use `shallow: true`, or split this into a top-level resource.
               resources :reactions
-              ^^^^^^^^^ Nested 4 deep. Use `shallow: true`, or split this into a top-level resource.
+              ^^^^^^^^^ Nested 4 id levels deep. Use `shallow: true`, or split this into a top-level resource.
             end
           end
         end
@@ -107,7 +107,7 @@ RSpec.describe RuboCop::Cop::Pitchd::DeepNestedResources, :config do
         resources :projects do
           resources :tasks do
             resources :comments
-            ^^^^^^^^^ Nested 3 deep. Use `shallow: true`, or split this into a top-level resource.
+            ^^^^^^^^^ Nested 3 id levels deep. Use `shallow: true`, or split this into a top-level resource.
           end
         end
       end
@@ -146,6 +146,45 @@ RSpec.describe RuboCop::Cop::Pitchd::DeepNestedResources, :config do
         resources :cards do
           scope module: :cards do
             resource :closure
+          end
+        end
+      end
+    RUBY
+  end
+
+  it "does not count a singular leaf resource, which adds no id" do
+    expect_no_offenses(<<~RUBY)
+      Rails.application.routes.draw do
+        resources :projects do
+          resources :rounds do
+            resource :publication
+          end
+        end
+      end
+    RUBY
+  end
+
+  it "does not count an enclosing singular resource" do
+    expect_no_offenses(<<~RUBY)
+      Rails.application.routes.draw do
+        resource :account do
+          resources :projects do
+            resources :tasks
+          end
+        end
+      end
+    RUBY
+  end
+
+  it "flags three plural levels with a singular resource between them" do
+    expect_offense(<<~RUBY)
+      Rails.application.routes.draw do
+        resources :projects do
+          resources :tasks do
+            resource :closure do
+              resources :notes
+              ^^^^^^^^^ Nested 3 id levels deep. Use `shallow: true`, or split this into a top-level resource.
+            end
           end
         end
       end
@@ -226,6 +265,106 @@ RSpec.describe RuboCop::Cop::Pitchd::RouteWithoutAction, :config do
     path = index_project(controllers.merge("config/routes.rb" => routes), subject: "config/routes.rb")
 
     expect_no_offenses(routes, path)
+  end
+
+  it "accepts a parent that routes no action and has no controller" do
+    routes = <<~RUBY
+      Rails.application.routes.draw do
+        resources :discussions, only: [] do
+          scope module: :discussions do
+            resources :messages, only: %i[create destroy]
+          end
+        end
+        resource :discussion, only: []
+        resources :discussions, except: %i[index show new create edit update destroy]
+      end
+    RUBY
+    files = controllers.merge(
+      "app/controllers/discussions/messages_controller.rb" =>
+        "class Discussions::MessagesController < ApplicationController\n  def create; end\n  def destroy; end\nend\n",
+      "config/routes.rb" => routes
+    )
+    path = index_project(files, subject: "config/routes.rb")
+
+    expect_no_offenses(routes, path)
+  end
+
+  it "still flags a missing controller when the resource routes an action" do
+    routes = <<~RUBY
+      Rails.application.routes.draw do
+        resources :discussions, only: %i[index]
+                  ^^^^^^^^^^^^ `DiscussionsController` is not defined, so every route here 404s.
+      end
+    RUBY
+    path = index_project(controllers.merge("config/routes.rb" => routes), subject: "config/routes.rb")
+
+    expect_offense(routes, path)
+  end
+
+  it "still checks a resource nested inside a parent that routes no action" do
+    routes = <<~RUBY
+      Rails.application.routes.draw do
+        resources :discussions, only: [] do
+          resources :messages, only: :create
+                    ^^^^^^^^^ `MessagesController` is not defined, so every route here 404s.
+        end
+      end
+    RUBY
+    path = index_project(controllers.merge("config/routes.rb" => routes), subject: "config/routes.rb")
+
+    expect_offense(routes, path)
+  end
+
+  it "counts a resource's own module: once, with or without a block" do
+    routes = <<~RUBY
+      Rails.application.routes.draw do
+        resources :projects, only: [] do
+          resources :rounds, only: :index, module: :projects do
+            resource :publication, only: :create
+          end
+          resources :rounds, only: :index, module: :projects
+        end
+      end
+    RUBY
+    files = controllers.merge(
+      "app/controllers/projects/rounds_controller.rb" =>
+        "class Projects::RoundsController < ApplicationController\n  def index; end\nend\n",
+      "app/controllers/projects/publications_controller.rb" =>
+        "class Projects::PublicationsController < ApplicationController\n  def create; end\nend\n",
+      "config/routes.rb" => routes
+    )
+    path = index_project(files, subject: "config/routes.rb")
+
+    expect_no_offenses(routes, path)
+  end
+
+  it "accepts a singular action resource under a nested resource with its own module:, in both route cops" do
+    routes = <<~RUBY
+      Rails.application.routes.draw do
+        namespace :admin do
+          resources :projects, only: [] do
+            resources :rounds, only: %i[index new create edit update destroy], module: "projects" do
+              resource :publication, only: :create, controller: "round_publications"
+            end
+          end
+        end
+      end
+    RUBY
+    actions = %w[index new create edit update destroy].map { |action| "  def #{action}; end\n" }.join
+    files = controllers.merge(
+      "app/controllers/admin/projects/rounds_controller.rb" =>
+        "class Admin::Projects::RoundsController < ApplicationController\n#{actions}end\n",
+      "app/controllers/admin/projects/round_publications_controller.rb" =>
+        "class Admin::Projects::RoundPublicationsController < ApplicationController\n  def create; end\nend\n",
+      "config/routes.rb" => routes
+    )
+    path = index_project(files, subject: "config/routes.rb")
+
+    expect_no_offenses(routes, path)
+
+    nesting = RuboCop::Cop::Pitchd::DeepNestedResources.new(configuration)
+    report = RuboCop::Cop::Commissioner.new([ nesting ]).investigate(parse_source(routes, path))
+    expect(report.offenses).to be_empty
   end
 
   it "does nothing without the project index" do
