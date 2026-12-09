@@ -10,6 +10,10 @@ module RuboCop
       # path helpers nobody can guess. `shallow: true` is the escape hatch, so a
       # shallow nest is not reported.
       #
+      # The depth is the number of ids in the chain. A singular `resource` adds
+      # a fixed word to the URL and no id, so it is not counted, as a leaf or as
+      # an enclosing block.
+      #
       # @example
       #   # bad
       #   resources :projects do
@@ -22,8 +26,15 @@ module RuboCop
       #   resources :projects do
       #     resources :tasks, shallow: true
       #   end
+      #
+      #   # good — the singular leaf adds no id
+      #   resources :projects do
+      #     resources :tasks do
+      #       resource :closure
+      #     end
+      #   end
       class DeepNestedResources < Base
-        MSG = "Nested %<depth>d deep. Use `shallow: true`, or split this into a top-level resource."
+        MSG = "Nested %<depth>d id levels deep. Use `shallow: true`, or split this into a top-level resource."
         RESOURCE_METHODS = %i[resources resource].freeze
 
         def on_block(node)
@@ -34,7 +45,7 @@ module RuboCop
         alias on_numblock on_block
 
         # A leaf resource has no block of its own — `resources :comments` inside
-        # two enclosing blocks is the third level, and is precisely the bad
+        # two enclosing `resources` blocks is the third level, and is precisely the bad
         # shape this cop exists to find.
         def on_send(node)
           return unless resource_call?(node)
@@ -61,12 +72,18 @@ module RuboCop
           node.block_type? && resource_call?(node.send_node)
         end
 
-        # How many resource declarations enclose this one, counting itself. A
-        # nest of one is the top-level `resources :projects do`.
+        # How many plural `resources` declarations enclose this one, counting
+        # itself: each adds an id to the URL. A nest of one is the top-level
+        # `resources :projects do`.
         def nesting_depth(node)
-          depth = 1
-          node.each_ancestor(:block) { |ancestor| depth += 1 if resource_block?(ancestor) }
+          send_node = node.block_type? ? node.send_node : node
+          depth = send_node.method?(:resources) ? 1 : 0
+          node.each_ancestor(:block) { |ancestor| depth += 1 if plural_resource_block?(ancestor) }
           depth
+        end
+
+        def plural_resource_block?(node)
+          resource_block?(node) && node.send_node.method?(:resources)
         end
 
         # `shallow: true` anywhere in the enclosing chain covers the nest below
