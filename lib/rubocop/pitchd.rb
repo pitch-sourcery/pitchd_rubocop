@@ -21,6 +21,9 @@ RuboCop::ConfigLoader.inject_defaults!(RuboCop::Pitchd::CONFIG_DEFAULT)
 # without it the department still loads and those cops stay silent.
 require_relative "pitchd/public_methods"
 require_relative "pitchd/index_help"
+require_relative "pitchd/callback_methods"
+require_relative "pitchd/migration_cutoff"
+require_relative "pitchd/column_definitions"
 
 # Which paths each cop applies to is config, not code: every cop's Include lives
 # in config/default.yml, so an app can widen or narrow it without a patch.

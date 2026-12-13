@@ -54,6 +54,13 @@ RSpec/DescribeMethod:
   Enabled: true
 RSpec/NamedSubject:
   Enabled: true
+# An example states its subject and its expectation. Policy specs are the one
+# exception: `is_expected.to permit(user, record)` is their convention.
+RSpec/ImplicitSubject:
+  Enabled: true
+  EnforcedStyle: disallow
+  Exclude:
+    - "**/spec/policies/**/*"
 RSpec/VariableName:
   Enabled: true
 

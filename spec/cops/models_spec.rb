@@ -303,3 +303,167 @@ RSpec.describe RuboCop::Cop::Pitchd::UnreferencedMethod, :config do
     expect_no_offenses(model)
   end
 end
+
+RSpec.describe RuboCop::Cop::Pitchd::SetterStyleMethod, :config do
+  it "flags a public set_ or update_ method" do
+    expect_offense(<<~RUBY)
+      class Card < ApplicationRecord
+        def set_status(status)
+            ^^^^^^^^^^ `set_status` names the write, not the domain event. Name the verb (`close`, `publish`, `archive`) that says what happens.
+          update!(status: status)
+        end
+
+        def update_flag
+            ^^^^^^^^^^^ `update_flag` names the write[...]
+        end
+      end
+    RUBY
+  end
+
+  it "leaves callback methods, private methods, and class methods alone" do
+    expect_no_offenses(<<~RUBY)
+      class Card < ApplicationRecord
+        before_save :set_slug
+        after_update_commit :update_search_index, if: :saved_change_to_title?
+
+        def set_slug
+          self.slug = title.parameterize
+        end
+
+        def update_search_index
+        end
+
+        def self.update_counts
+        end
+
+        private
+          def update_board
+          end
+      end
+    RUBY
+  end
+
+  it "reads callbacks from a concern's included block" do
+    expect_no_offenses(<<~RUBY)
+      module Sluggable
+        extend ActiveSupport::Concern
+
+        included do
+          before_validation :set_slug
+        end
+
+        def set_slug
+        end
+      end
+    RUBY
+  end
+end
+
+RSpec.describe RuboCop::Cop::Pitchd::BangWithoutCounterpart, :config do
+  let(:cop_config) { { "AllowedMethods" => %w[archive!] } }
+
+  it "flags a bang verb with no non-bang form beside it" do
+    expect_offense(<<~RUBY)
+      class Article < ApplicationRecord
+        def publish!
+            ^^^^^^^^ `publish!` has no non-bang `publish` beside it. Name the verb without the bang; add a bang only alongside a form that returns false instead of raising.
+          update!(published_at: Time.current)
+        end
+      end
+    RUBY
+  end
+
+  it "leaves a pair, an alias, an allowed method, and private methods alone" do
+    expect_no_offenses(<<~RUBY)
+      class Article < ApplicationRecord
+        def lock
+          update(locked: true)
+        end
+
+        def lock!
+          update!(locked: true)
+        end
+
+        alias_method :close, :lock
+        def close!
+        end
+
+        def archive!
+        end
+
+        private
+          def touch_board!
+          end
+      end
+    RUBY
+  end
+end
+
+RSpec.describe RuboCop::Cop::Pitchd::ConcernName, :config do
+  it "flags a model concern that is not an adjective" do
+    expect_offense(<<~RUBY, "app/models/concerns/field_length_limits.rb")
+      module FieldLengthLimits
+             ^^^^^^^^^^^^^^^^^ Name a model concern for what its includers can do, as an `-able` adjective of the verb: `Publishable`, `Taggable`.
+      end
+    RUBY
+  end
+
+  it "flags an adjective controller concern" do
+    expect_offense(<<~RUBY, "app/controllers/concerns/searchable.rb")
+      module Searchable
+             ^^^^^^^^^^ Name a controller concern `{Parent}Scoped`, `Set{Detail}`, or a noun for the mechanism (`Authentication`). An `-able` adjective is a model concern's shape.
+      end
+    RUBY
+  end
+
+  it "flags the shapes no concern takes, in either layer" do
+    expect_offense(<<~RUBY, "app/controllers/concerns/acknowledging.rb")
+      module Acknowledging
+             ^^^^^^^^^^^^^ A concern is never named with a `Has` prefix, a bare gerund, or a `Concern`, `Behavior`, `Module`, or `Helper` suffix.
+      end
+    RUBY
+    expect_offense(<<~RUBY, "app/models/concerns/has_publication.rb")
+      module HasPublication
+             ^^^^^^^^^^^^^^ A concern is never named[...]
+      end
+    RUBY
+  end
+
+  it "checks the module the file is named for, not its namespace" do
+    expect_no_offenses(<<~RUBY, "app/models/concerns/card/closeable.rb")
+      module Card
+        module Closeable
+        end
+      end
+    RUBY
+  end
+
+  it "leaves the conventional names alone" do
+    expect_no_offenses("module Publishable\nend\n", "app/models/concerns/publishable.rb")
+    expect_no_offenses("module BoardScoped\nend\n", "app/controllers/concerns/board_scoped.rb")
+    expect_no_offenses("module SetLocale\nend\n", "app/controllers/concerns/set_locale.rb")
+    expect_no_offenses("module Authentication\nend\n", "app/controllers/concerns/authentication.rb")
+  end
+end
+
+RSpec.describe RuboCop::Cop::Pitchd::ResultObject, :config do
+  it "flags Result classes and value objects" do
+    expect_offense(<<~RUBY)
+      class ImportResult
+            ^^^^^^^^^^^^ Return the record you created or changed, or raise. Do not wrap an outcome in a `ImportResult` object.
+      end
+      Result = Struct.new(:success, :record)
+      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Return the record[...]
+      PublishResult = Data.define(:record) do
+      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Return the record[...]
+      end
+    RUBY
+  end
+
+  it "leaves a bulk summary with another name alone" do
+    expect_no_offenses(<<~RUBY)
+      ImportSummary = Data.define(:created, :skipped)
+      RESULT_LIMIT = 10
+    RUBY
+  end
+end

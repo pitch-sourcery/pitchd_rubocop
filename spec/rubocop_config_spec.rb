@@ -170,6 +170,33 @@ RSpec.describe "shipped RuboCop configs" do
       expect(config.for_cop("Pitchd/ServiceObject")["Enabled"]).to be(true)
     end
 
+    describe "with omakase in the chain" do
+      # Omakase turns whole departments off. RuboCop puts each gem in
+      # inherit_gem ahead of the ones already listed, so the gem listed first
+      # wins; with omakase first, every Rails/Lint/Naming/Style cop this gem
+      # enables resolves to off.
+      def config_with_omakase(first:)
+        pitchd = "  pitchd_rubocop:\n    - rubocop.yml\n    - rubocop-pitchd.yml\n"
+        omakase = "  rubocop-rails-omakase: rubocop.yml\n"
+        path = File.join(project, ".rubocop.yml")
+        File.write(path, "inherit_gem:\n#{first == :pitchd ? pitchd + omakase : omakase + pitchd}" \
+                         "AllCops:\n  NewCops: disable\n")
+        RuboCop::ConfigLoader.configuration_from_file(path)
+      end
+
+      it "keeps the borrowed cops on in the order the README documents" do
+        config = config_with_omakase(first: :pitchd)
+
+        expect(config.for_cop("Rails/DefaultScope")["Enabled"]).to be_truthy
+        expect(config.for_cop("Style/DisableCopsWithinSourceCodeDirective")["Enabled"]).to be_truthy
+        expect(config.for_cop("Layout/ClassStructure")["Enabled"]).to be_truthy
+      end
+
+      it "loses them with omakase listed first, which is why the README puts it last" do
+        expect(config_with_omakase(first: :omakase).for_cop("Rails/DefaultScope")["Enabled"]).to be(false)
+      end
+    end
+
     it "lets the app turn a single cop off" do
       config = app_config("Layout/ClassStructure:\n  Enabled: false\n")
 

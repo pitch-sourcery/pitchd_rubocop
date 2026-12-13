@@ -105,3 +105,41 @@ RSpec.describe RuboCop::Cop::Pitchd::PolicyRecordPredicate, :config do
     RUBY
   end
 end
+
+RSpec.describe RuboCop::Cop::Pitchd::NegativePolicyMethod, :config do
+  it "flags a negated body and an unless" do
+    expect_offense(<<~RUBY)
+      class ArticlePolicy < ApplicationPolicy
+        def update?
+          !user.banned?
+          ^^^^^^^^^^^^^ State the positive condition a policy method grants on. Name it as a predicate (`user.in_good_standing?`, not `!user.banned?`) rather than negating.
+        end
+
+        def destroy?
+          true unless record.locked?
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^ State the positive condition[...]
+        end
+
+        def edit?
+          not record.archived?
+          ^^^^^^^^^^^^^^^^^^^^ State the positive condition[...]
+        end
+      end
+    RUBY
+  end
+
+  it "leaves positive predicates, inner negations, and private helpers alone" do
+    expect_no_offenses(<<~RUBY)
+      class ArticlePolicy < ApplicationPolicy
+        def update?
+          user.admin? || (record.author == user && !record.locked?)
+        end
+
+        private
+          def outsider?
+            !user.member_of?(record.account)
+          end
+      end
+    RUBY
+  end
+end

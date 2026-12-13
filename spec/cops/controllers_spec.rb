@@ -375,3 +375,86 @@ RSpec.describe RuboCop::Cop::Pitchd::RouteWithoutAction, :config do
     RUBY
   end
 end
+
+RSpec.describe RuboCop::Cop::Pitchd::RaiseNotAuthorized, :config do
+  it "flags a manual raise in each form" do
+    expect_offense(<<~RUBY)
+      raise Pundit::NotAuthorizedError unless @article.author == Current.user
+      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Do not raise `Pundit::NotAuthorizedError` by hand. Call `authorize` (with `policy_class:` if needed) and put the condition in the policy.
+      raise ::Pundit::NotAuthorizedError, "nope"
+      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Do not raise `Pundit::NotAuthorizedError` by hand[...]
+      fail Pundit::NotAuthorizedError.new(query: :update?)
+      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Do not raise `Pundit::NotAuthorizedError` by hand[...]
+    RUBY
+  end
+
+  it "leaves other errors and rescue_from alone" do
+    expect_no_offenses(<<~RUBY)
+      rescue_from Pundit::NotAuthorizedError, with: :user_not_authorized
+      raise ActiveRecord::RecordNotFound
+    RUBY
+  end
+end
+
+RSpec.describe RuboCop::Cop::Pitchd::AuthorizeInBeforeAction, :config do
+  it "flags a callback method that only authorizes" do
+    expect_offense(<<~RUBY)
+      class ArticlesController < ApplicationController
+        before_action :set_article, :authorize_article, only: %i[ edit update ]
+                                    ^^^^^^^^^^^^^^^^^^ Call `authorize` in the action, beside the record it guards, not from a `before_action`. Keep `before_action` for authentication and finders.
+
+        private
+          def set_article
+            @article = Article.find(params[:id])
+          end
+
+          def authorize_article
+            authorize @article
+          end
+      end
+    RUBY
+  end
+
+  it "flags a block that authorizes" do
+    expect_offense(<<~RUBY)
+      class ArticlesController < ApplicationController
+        before_action { authorize Article }
+        ^^^^^^^^^^^^^ Call `authorize` in the action[...]
+      end
+    RUBY
+  end
+
+  it "leaves a finder that also authorizes, and authorize in the action, alone" do
+    expect_no_offenses(<<~RUBY)
+      class ArticlesController < ApplicationController
+        before_action :set_article
+
+        def update
+          authorize @article
+        end
+
+        private
+          def set_article
+            @article = Article.find(params[:id])
+          end
+      end
+    RUBY
+  end
+end
+
+RSpec.describe RuboCop::Cop::Pitchd::UnprocessableEntity, :config do
+  it "flags the deprecated symbol and corrects it" do
+    expect_offense(<<~RUBY)
+      render :new, status: :unprocessable_entity
+                           ^^^^^^^^^^^^^^^^^^^^^ Use `:unprocessable_content`; Rack deprecated `:unprocessable_entity`.
+    RUBY
+
+    expect_correction(<<~RUBY)
+      render :new, status: :unprocessable_content
+    RUBY
+  end
+
+  it "leaves the current name alone" do
+    expect_no_offenses("expect(response).to have_http_status(:unprocessable_content)\n")
+  end
+end

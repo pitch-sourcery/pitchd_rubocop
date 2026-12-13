@@ -583,3 +583,146 @@ RSpec.describe RuboCop::Cop::Pitchd::MisfiledSpec, :config do
     RUBY
   end
 end
+
+RSpec.describe RuboCop::Cop::Pitchd::StubConst, :config do
+  it "flags stub_const and stubbing ENV" do
+    expect_offense(<<~RUBY)
+      stub_const("Billing::TRIAL_DAYS", 3)
+      ^^^^^^^^^^ Do not `stub_const`. Set the value through Rails credentials or test configuration, the way the app reads it.
+      allow(ENV).to receive(:fetch).and_return("sk_test")
+      ^^^^^^^^^^ Do not stub `ENV`. Set the value through Rails credentials or test configuration, the way the app reads it.
+    RUBY
+  end
+
+  it "leaves other stubs alone" do
+    expect_no_offenses("allow(clock).to receive(:now)\n")
+  end
+end
+
+RSpec.describe RuboCop::Cop::Pitchd::ControllerSpec, :config do
+  it "flags a controller-typed group" do
+    expect_offense(<<~RUBY)
+      RSpec.describe ArticlesController, type: :controller do
+                                         ^^^^^^^^^^^^^^^^^ Controller specs are not written. Test the action through a request spec, which goes through routing and middleware.
+      end
+    RUBY
+  end
+
+  it "flags anything under spec/controllers" do
+    expect_offense(<<~RUBY, "spec/controllers/concerns/attendees_editor_spec.rb")
+      RSpec.describe AttendeesEditor do
+      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ spec/controllers/ holds controller specs, which are not written. Move these to spec/requests/ and drive the action by its path.
+      end
+    RUBY
+  end
+
+  it "leaves request specs alone" do
+    expect_no_offenses("RSpec.describe \"Articles\", type: :request do\nend\n", "spec/requests/articles_spec.rb")
+  end
+end
+
+RSpec.describe RuboCop::Cop::Pitchd::UtilityClassAssertion, :config do
+  it "flags a selector on a utility class, variants included" do
+    expect_offense(<<~RUBY)
+      expect(page).to have_css(".text-red-600", text: "Title can't be blank")
+                               ^^^^^^^^^^^^^^^ Do not locate an element by the styling class `.text-red-600`. Find it by label, role, text, or a `data-` attribute.
+      expect(page).to have_selector("div.flex.items-center")
+                                    ^^^^^^^^^^^^^^^^^^^^^^^ Do not locate an element by the styling class `.flex`[...]
+      find("button.hover:bg-pitchd-black-700").click
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Do not locate an element by the styling class `.hover:bg-pitchd-black-700`[...]
+      expect(page).to have_no_css(".px-4")
+                                  ^^^^^^^ Do not locate an element by the styling class `.px-4`[...]
+    RUBY
+  end
+
+  it "leaves semantic classes, data attributes, and roles alone" do
+    expect_no_offenses(<<~RUBY)
+      expect(page).to have_css(".text-block", text: "Hello")
+      expect(page).to have_css("[data-role='error']")
+      expect(page).to have_css(".card .title")
+      expect(page).to have_selector(:button, "Save")
+      expect(page).to have_css(".flexible-panel")
+    RUBY
+  end
+end
+
+RSpec.describe RuboCop::Cop::Pitchd::SystemSpecWithoutInteraction, :config do
+  it "flags an example that visits and only asserts" do
+    expect_offense(<<~RUBY)
+      it "shows the article" do
+      ^^^^^^^^^^^^^^^^^^^^^^ This example visits and only asserts. Without an interaction (`fill_in`, `click_*`, `select`, `check`, `attach_file`) it belongs in a request spec.
+        visit article_path(article)
+        within("main") { expect(page).to have_content(article.title) }
+      end
+    RUBY
+  end
+
+  it "leaves an example that interacts, directly or inside within, alone" do
+    expect_no_offenses(<<~RUBY)
+      it "publishes the article" do
+        visit article_path(article)
+        within("main") { click_on "Publish" }
+        expect(page).to have_content("Published")
+      end
+
+      it "fills in the form" do
+        visit new_article_path
+        fill_in "Title", with: "Hello"
+      end
+    RUBY
+  end
+
+  it "counts a helper in the same file that interacts" do
+    expect_no_offenses(<<~RUBY)
+      def submit_passwords(password:)
+        fill_in "Password", with: password
+        confirm
+      end
+
+      def sign_up_with(password)
+        submit_passwords(password: password)
+      end
+
+      it "signs the user in" do
+        visit new_registration_path
+        sign_up_with("secret")
+        expect(page).to have_content("Welcome")
+      end
+    RUBY
+  end
+
+  it "counts a configured helper" do
+    expect_no_offenses(<<~RUBY)
+      it "accepts the invite" do
+        visit invitation_path(invite)
+        accept_invitation
+      end
+    RUBY
+  end
+
+  let(:cop_config) do
+    { "InteractionMethods" => RuboCop::ConfigLoader.default_configuration
+      .for_cop("Pitchd/SystemSpecWithoutInteraction")["InteractionMethods"] + %w[accept_invitation] }
+  end
+end
+
+RSpec.describe RuboCop::Cop::Pitchd::UpcasedTextAssertion, :config do
+  it "flags an upcased expectation and a case-insensitive regexp" do
+    expect_offense(<<~RUBY)
+      expect(page).to have_content(article.title.upcase)
+                                   ^^^^^^^^^^^^^^^^^^^^ Do not upcase the expected text. Assert the copy in the case the source writes it.
+      expect(response.body).to include(I18n.t("nav.home").upcase)
+                                       ^^^^^^^^^^^^^^^^^^^^^^^^^ Do not upcase the expected text[...]
+      expect(page).to have_text(/published/i)
+                                ^^^^^^^^^^^^ Do not match copy case-insensitively. Assert the text in the case the source writes it.
+    RUBY
+  end
+
+  it "leaves source-case text and case-sensitive regexps alone" do
+    expect_no_offenses(<<~RUBY)
+      expect(page).to have_content(article.title)
+      expect(page).to have_text(/Published \\d+ days ago/)
+      expect(page).to have_content(visible_text(article.title))
+    RUBY
+  end
+end

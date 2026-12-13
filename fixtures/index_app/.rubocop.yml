@@ -1,9 +1,10 @@
+# The gem listed first wins: omakase goes last (README § Installation).
 inherit_gem:
-  rubocop-rails-omakase: rubocop.yml
   pitchd_rubocop:
     - rubocop.yml
     - rubocop-pitchd.yml
     - rubocop-pitchd-index.yml
+  rubocop-rails-omakase: rubocop.yml
 
 AllCops:
   NewCops: disable

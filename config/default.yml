@@ -253,6 +253,343 @@ Pitchd/IntentTag:
   Include:
     - "**/spec/**/*.rb"
 
+Pitchd/UnprocessableEntity:
+  Description: "422 is `:unprocessable_content`; Rack deprecated `:unprocessable_entity`."
+  Enabled: true
+  VersionAdded: '0.2'
+  Include:
+    - "**/app/**/*.rb"
+    - "**/spec/**/*.rb"
+    - "**/test/**/*.rb"
+
+# ---------------------------------------------------------------------------
+# Jobs
+# ---------------------------------------------------------------------------
+
+Pitchd/PerformNow:
+  Description: Application code enqueues a job with perform_later; it never runs one inline.
+  Enabled: true
+  VersionAdded: '0.2'
+  # A job's own spec, rake tasks, and seeds are where perform_now is right, and
+  # none of them is under app/.
+  Include:
+    - "**/app/**/*.rb"
+
+Pitchd/JobRecordArgument:
+  Description: Pass a job the record's id, not the record; the job reads it again.
+  Enabled: true
+  VersionAdded: '0.2'
+  Include:
+    - "**/app/**/*.rb"
+
+# ---------------------------------------------------------------------------
+# Controllers and policies
+# ---------------------------------------------------------------------------
+
+Pitchd/RaiseNotAuthorized:
+  Description: Deny through `authorize`, never by raising Pundit::NotAuthorizedError by hand.
+  Enabled: true
+  VersionAdded: '0.2'
+  Include:
+    - "**/app/controllers/**/*.rb"
+
+Pitchd/AuthorizeInBeforeAction:
+  Description: Call `authorize` in the action, not from a before_action.
+  Enabled: true
+  VersionAdded: '0.2'
+  Include:
+    - "**/app/controllers/**/*.rb"
+
+Pitchd/NegativePolicyMethod:
+  Description: A policy method states the positive condition; no `unless`, no leading negation.
+  Enabled: true
+  VersionAdded: '0.2'
+  Include:
+    - "**/app/policies/**/*.rb"
+
+# ---------------------------------------------------------------------------
+# Models and naming
+# ---------------------------------------------------------------------------
+
+Pitchd/SetterStyleMethod:
+  Description: A model's public verbs name the domain event, not `set_*` / `update_*`.
+  Enabled: true
+  VersionAdded: '0.2'
+  Include:
+    - "**/app/models/**/*.rb"
+
+Pitchd/BangWithoutCounterpart:
+  Description: A bang domain verb exists only beside a non-bang form of the same verb.
+  Enabled: true
+  VersionAdded: '0.2'
+  Include:
+    - "**/app/models/**/*.rb"
+  # Bang verbs whose non-bang form is defined somewhere the cop cannot see, such
+  # as a concern the class includes.
+  AllowedMethods: []
+
+Pitchd/ConcernName:
+  Description: >-
+    A model concern is an -able adjective; a controller concern is
+    {Parent}Scoped, Set{Detail}, or a mechanism noun.
+  Enabled: true
+  VersionAdded: '0.2'
+  Include:
+    - "**/app/models/concerns/**/*.rb"
+    - "**/app/controllers/concerns/**/*.rb"
+
+Pitchd/ResultObject:
+  Description: Return the record or raise; no `Result` wrapper objects.
+  Enabled: true
+  VersionAdded: '0.2'
+  Include:
+    - "**/app/**/*.rb"
+
+# ---------------------------------------------------------------------------
+# Migrations. Each takes CheckedSince: a migration version (the leading
+# timestamp of the file name), as a string. Migrations older than it are
+# history and are not checked; set it to ~ to check every migration. The
+# default is the day these cops were added, so a migration written before
+# then is not reported on upgrade.
+# ---------------------------------------------------------------------------
+
+Pitchd/BooleanColumnPrefix:
+  Description: A boolean column is an adjective, with no `is_` prefix.
+  Enabled: true
+  VersionAdded: '0.2'
+  Include:
+    - "**/db/migrate/**/*.rb"
+  CheckedSince: '20261213000000'
+
+Pitchd/TimestampColumnSuffix:
+  Description: A datetime column ends in `_at`, a date column in `_on`.
+  Enabled: true
+  VersionAdded: '0.2'
+  Include:
+    - "**/db/migrate/**/*.rb"
+  CheckedSince: '20261213000000'
+
+Pitchd/NonConcurrentIndex:
+  Description: >-
+    An index on an existing table is built with `algorithm: :concurrently`
+    and `disable_ddl_transaction!`.
+  Enabled: true
+  VersionAdded: '0.2'
+  Include:
+    - "**/db/migrate/**/*.rb"
+  CheckedSince: '20261213000000'
+
+# ---------------------------------------------------------------------------
+# Performance
+# ---------------------------------------------------------------------------
+
+Pitchd/ManualPreloader:
+  Description: Eager-load with `includes`, never ActiveRecord::Associations::Preloader.
+  Enabled: true
+  VersionAdded: '0.2'
+  Include:
+    - "**/app/**/*.rb"
+    - "**/lib/**/*.rb"
+
+Pitchd/CacheDeleteInCallback:
+  Description: A cache entry expires by its key, never by Rails.cache.delete in a callback.
+  Enabled: true
+  VersionAdded: '0.2'
+  Include:
+    - "**/app/models/**/*.rb"
+
+Pitchd/TimeoutBlock:
+  Description: Use the client's own timeouts, never Timeout.timeout.
+  Enabled: true
+  VersionAdded: '0.2'
+  Include:
+    - "**/app/**/*.rb"
+    - "**/lib/**/*.rb"
+
+# ---------------------------------------------------------------------------
+# Framework API and abstraction
+# ---------------------------------------------------------------------------
+
+Pitchd/FrameworkInternals:
+  Description: Use Rails through its public API, not its internals, Arel, or a raw connection.
+  Enabled: true
+  VersionAdded: '0.2'
+  Include:
+    - "**/app/**/*.rb"
+    - "**/lib/**/*.rb"
+    - "**/config/**/*.rb"
+  ForbiddenMethodPatterns:
+    - '\A_[a-z_]+_callbacks\z'
+    - '\A_reflections\z'
+    - '\A_validators\z'
+    - '\A_reflect_on_association\z'
+  ConnectionMethods:
+    - execute
+    - exec_query
+    - select_all
+
+Pitchd/FrameworkPatch:
+  Description: Do not prepend, include, or define methods into framework classes.
+  Enabled: true
+  VersionAdded: '0.2'
+  Include:
+    - "**/app/**/*.rb"
+    - "**/lib/**/*.rb"
+    - "**/config/**/*.rb"
+  Namespaces:
+    - ActiveRecord
+    - ActiveModel
+    - ActiveSupport
+    - ActionController
+    - ActionView
+    - ActionMailer
+    - ActiveJob
+    - ActiveStorage
+    - Turbo
+    - Pundit
+
+Pitchd/DomainReflection:
+  Description: Domain code names what it works on; it does not discover it by reflection.
+  Enabled: true
+  VersionAdded: '0.2'
+  Include:
+    - "**/app/models/**/*.rb"
+    - "**/app/controllers/**/*.rb"
+    - "**/app/policies/**/*.rb"
+    - "**/app/jobs/**/*.rb"
+  ForbiddenMethods:
+    - reflect_on_all_associations
+    - reflect_on_association
+    - reflect_on_all_attachments
+    - columns_hash
+    - descendants
+    - subclasses
+
+Pitchd/ConcernBranchesOnIncluder:
+  Description: A concern holds only what is true for every includer; it never asks which class included it.
+  Enabled: true
+  VersionAdded: '0.2'
+  Include:
+    - "**/app/**/*.rb"
+    - "**/lib/**/*.rb"
+
+Pitchd/VagueMethodName:
+  Description: A method name says what it does; a bare vague verb or noun says nothing.
+  Enabled: true
+  VersionAdded: '0.2'
+  Include:
+    - "**/app/**/*.rb"
+  VagueNames:
+    - handle
+    - process
+    - manage
+    - perform
+    - do
+    - sync
+    - setup
+    - init
+    - check
+    - update
+    - data
+    - info
+    - details
+    - result
+    - calculate
+
+# ---------------------------------------------------------------------------
+# Specs and comments
+# ---------------------------------------------------------------------------
+
+Pitchd/StubConst:
+  Description: No stub_const and no allow(ENV); configure through credentials or test config.
+  Enabled: true
+  VersionAdded: '0.2'
+  Include:
+    - "**/spec/**/*.rb"
+
+Pitchd/ControllerSpec:
+  Description: Controller specs are not written; request specs replace them.
+  Enabled: true
+  VersionAdded: '0.2'
+  Include:
+    - "**/spec/**/*.rb"
+
+Pitchd/UtilityClassAssertion:
+  Description: A spec finds elements by label, role, or text, never by a styling class.
+  Enabled: true
+  VersionAdded: '0.2'
+  Include:
+    - "**/spec/**/*.rb"
+  # Matched against each class in the selector, after any variant prefix
+  # (`hover:`, `md:`).
+  UtilityPatterns:
+    # Sizes, alignment, wrapping, and colours (`text-red-600`); not a semantic
+    # class that happens to start with `text-`.
+    - '\Atext-(?:xs|sm|base|lg|\d*xl|left|center|right|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip|inherit|current|transparent|black|white|[a-z-]+-\d{2,3}|\[)'
+    - '\Abg-'
+    - '\Afont-'
+    - '\A-?p[xytblrse]?-'
+    - '\A-?m[xytblrse]?-'
+    - '\Agap-'
+    - '\Aflex(-|\z)'
+    - '\Agrid(-|\z)'
+
+Pitchd/SystemSpecWithoutInteraction:
+  Description: A system example that only visits and asserts belongs in a request spec.
+  Enabled: true
+  VersionAdded: '0.2'
+  Include:
+    - "**/spec/system/**/*.rb"
+  # Any `click_*` call also counts. Add the app's helpers that interact on an
+  # example's behalf.
+  InteractionMethods:
+    - fill_in
+    - select
+    - unselect
+    - choose
+    - check
+    - uncheck
+    - attach_file
+    - send_keys
+    - drag_to
+    - click
+    - double_click
+    - right_click
+    - set
+    - hover
+
+Pitchd/UpcasedTextAssertion:
+  Description: Assert copy in its source case; no `.upcase` and no case-insensitive regexp.
+  Enabled: true
+  VersionAdded: '0.2'
+  Include:
+    - "**/spec/**/*.rb"
+
+Pitchd/TodoComment:
+  Description: What is still to do goes in a task or an issue, not a comment.
+  Enabled: true
+  VersionAdded: '0.2'
+  Include:
+    - "**/app/**/*.rb"
+    - "**/lib/**/*.rb"
+    - "**/config/**/*.rb"
+    - "**/db/**/*.rb"
+    - "**/spec/**/*.rb"
+    - "**/test/**/*.rb"
+  Keywords:
+    - TODO
+    - FIXME
+    - HACK
+    - XXX
+
+Pitchd/ArrangeActAssertComment:
+  Description: Example and `let` names say what a spec does; no Arrange/Act/Assert labels.
+  Enabled: true
+  VersionAdded: '0.2'
+  Include:
+    - "**/spec/**/*.rb"
+    - "**/test/**/*.rb"
+
 # ---------------------------------------------------------------------------
 # Cross-file cops. Off here and switched on by rubocop-pitchd-index.yml, since
 # each needs the project index RuboCop builds only when that file is inherited

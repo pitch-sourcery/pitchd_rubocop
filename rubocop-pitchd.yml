@@ -170,8 +170,8 @@ Layout/ClassStructure:
     - association
     - attribute_macros
     - validation
-    - callback
     - scope
+    - callback
     - public_class_methods
     - initializer
     - public_methods
@@ -263,8 +263,12 @@ Rails/TableNameAssignment:
 # ---------------------------------------------------------------------------
 # I18n
 # ---------------------------------------------------------------------------
+# Explicit, not lazy: controllers and mailers use absolute keys, so a flash key
+# can be found by searching for it. Lazy lookup stays for templates, which
+# RuboCop does not read.
 Rails/I18nLazyLookup:
   Enabled: true
+  EnforcedStyle: explicit
 Rails/I18nLocaleTexts:               # user-facing copy belongs in locale files
   Enabled: true
 Rails/DotSeparatedKeys:
@@ -334,6 +338,14 @@ Naming/FileName:
 # Naming/VariableNumber is absent for a different reason: it enforces the *style*
 # of numbered names (user_1 vs user1), not their absence, so it does not encode
 # the "role names, not ordinals" convention at all.
+
+# ---------------------------------------------------------------------------
+# Suppression
+# ---------------------------------------------------------------------------
+# An offence is fixed in code. A `# rubocop:disable` comment is an offence of
+# its own, so it cannot pass review unnoticed.
+Style/DisableCopsWithinSourceCodeDirective:
+  Enabled: true
 
 # ---------------------------------------------------------------------------
 # Correctness — every layer
