@@ -726,3 +726,185 @@ RSpec.describe RuboCop::Cop::Pitchd::UpcasedTextAssertion, :config do
     RUBY
   end
 end
+
+RSpec.describe RuboCop::Cop::Pitchd::UnprocessableWithoutResubmit, :config do
+  let(:cop_config) { { "RequestMethods" => %w[post patch put delete] } }
+
+  it "flags a 422 after a single request" do
+    expect_offense(<<~RUBY)
+      it "rejects a blank title" do
+        post articles_path, params: { article: { title: "" } }
+
+        expect(response).to have_http_status(:unprocessable_content)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ This example asserts a 422 after a single request. A 422 also passes for a re-rendered form the user could never resubmit (a verb the route does not serve, a lost record id). Send the corrected input as a second request and assert that it succeeds.
+      end
+    RUBY
+  end
+
+  it "flags the old symbol and the bare number too" do
+    expect_offense(<<~RUBY)
+      it "rejects a blank title" do
+        expect { patch article_path(article), params: { article: { title: "" } } }.not_to change(Article, :count)
+        expect(response).to have_http_status(:unprocessable_entity)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ This example asserts a 422[...]
+      end
+
+      it "rejects a blank body" do
+        put article_path(article), params: { article: { body: "" } }
+        expect(response).to have_http_status(422)
+                            ^^^^^^^^^^^^^^^^^^^^^ This example asserts a 422[...]
+      end
+    RUBY
+  end
+
+  it "flags a single request made through a helper defined in the file" do
+    expect_offense(<<~RUBY)
+      def submit(title)
+        post articles_path, params: { article: { title: title } }
+      end
+
+      it "rejects a blank title" do
+        submit("")
+        expect(response).to have_http_status(:unprocessable_content)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ This example asserts a 422[...]
+      end
+    RUBY
+  end
+
+  it "accepts an example that resubmits" do
+    expect_no_offenses(<<~RUBY)
+      it "rejects a blank title, then accepts the corrected one" do
+        post articles_path, params: { article: { title: "" } }
+
+        expect(response).to have_http_status(:unprocessable_content)
+
+        post articles_path, params: { article: { title: "Second attempt" } }
+
+        expect(response).to redirect_to(article_path(Article.last))
+      end
+    RUBY
+  end
+
+  it "counts a same-file helper called twice as two requests" do
+    expect_no_offenses(<<~RUBY)
+      def submit(title)
+        post articles_path, params: { article: { title: title } }
+      end
+
+      it "rejects a blank title, then accepts the corrected one" do
+        submit("")
+        expect(response).to have_http_status(:unprocessable_content)
+        submit("Second attempt")
+        expect(response).to redirect_to(article_path(Article.last))
+      end
+    RUBY
+  end
+
+  it "leaves an example alone when the request is made outside its body" do
+    expect_no_offenses(<<~RUBY)
+      before { post articles_path, params: { article: { title: "" } } }
+
+      it "rejects a blank title" do
+        expect(response).to have_http_status(:unprocessable_content)
+      end
+    RUBY
+  end
+
+  it "leaves a request inside an iterator alone, since it may run more than once" do
+    expect_no_offenses(<<~RUBY)
+      it "rejects each blank title" do
+        ["", " "].each do |title|
+          post articles_path, params: { article: { title: title } }
+          expect(response).to have_http_status(:unprocessable_content)
+        end
+      end
+    RUBY
+  end
+
+  it "does not count a get as the resubmission" do
+    expect_offense(<<~RUBY)
+      it "rejects a blank title" do
+        get new_article_path
+        post articles_path, params: { article: { title: "" } }
+        expect(response).to have_http_status(:unprocessable_content)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ This example asserts a 422[...]
+      end
+    RUBY
+  end
+
+  it "leaves other statuses alone" do
+    expect_no_offenses(<<~RUBY)
+      it "creates the article" do
+        post articles_path, params: { article: { title: "Title" } }
+        expect(response).to have_http_status(:created)
+      end
+    RUBY
+  end
+end
+
+RSpec.describe RuboCop::Cop::Pitchd::RequestSpecSavedState, :config do
+  it "flags two expectations read through reload" do
+    expect_offense(<<~RUBY)
+      it "closes the card" do
+      ^^^^^^^^^^^^^^^^^^^^ This request spec reads saved state back through `.reload` in 2 expectations. A request spec asserts the response and the authorization, plus at most one coarse assertion that the request took effect. Keep one, and move attributes, validations and edge cases to the model spec.
+        post card_closure_path(card), params: { closure: { reason: "Done" } }
+
+        expect(card.reload).to be_closed
+        expect(card.reload.closure.reason).to eq("Done")
+      end
+    RUBY
+  end
+
+  it "flags one expectation that checks several attributes" do
+    expect_offense(<<~RUBY)
+      it "closes the card" do
+      ^^^^^^^^^^^^^^^^^^^^ This request spec reads saved state back through `.reload` and checks several attributes at once.[...]
+        post card_closure_path(card)
+
+        expect(card.reload).to have_attributes(closed: true, reason: "Done")
+      end
+    RUBY
+  end
+
+  it "counts negated expectations and a reload inside the subject" do
+    expect_offense(<<~RUBY)
+      it "keeps the card open" do
+      ^^^^^^^^^^^^^^^^^^^^^^^^ This request spec reads saved state back through `.reload` in 2 expectations.[...]
+        post card_closure_path(card)
+
+        expect(card.reload).not_to be_closed
+        expect(card.reload.closure).to be_nil
+      end
+    RUBY
+  end
+
+  it "accepts one coarse assertion" do
+    expect_no_offenses(<<~RUBY)
+      it "closes the card" do
+        post card_closure_path(card)
+
+        expect(response).to redirect_to(card_path(card))
+        expect(card.reload).to be_closed
+      end
+    RUBY
+  end
+
+  it "accepts one attribute through have_attributes" do
+    expect_no_offenses(<<~RUBY)
+      it "closes the card" do
+        post card_closure_path(card)
+
+        expect(card.reload).to have_attributes(closed: true)
+      end
+    RUBY
+  end
+
+  it "does not count reloads in the block form" do
+    expect_no_offenses(<<~RUBY)
+      it "closes the card" do
+        expect { post card_closure_path(card) }.to change { card.reload.closed? }.to(true)
+        expect(card.reload).to be_closed
+      end
+    RUBY
+  end
+end

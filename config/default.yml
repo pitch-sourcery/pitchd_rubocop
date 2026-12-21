@@ -583,12 +583,48 @@ Pitchd/TodoComment:
     - XXX
 
 Pitchd/ArrangeActAssertComment:
-  Description: Example and `let` names say what a spec does; no Arrange/Act/Assert labels.
+  Description: Example and `let` names say what a spec does; no Arrange/Act/Assert or Given/When/Then labels.
   Enabled: true
   VersionAdded: '0.2'
+  VersionChanged: '0.3'
   Include:
     - "**/spec/**/*.rb"
     - "**/test/**/*.rb"
+
+Pitchd/UnprocessableWithoutResubmit:
+  Description: >-
+    A request example that asserts a 422 also sends the corrected input and
+    asserts that the second request succeeds.
+  Enabled: true
+  VersionAdded: '0.3'
+  Include:
+    - "**/spec/requests/**/*.rb"
+  # Counted in the example body and in helpers defined in the same file.
+  RequestMethods:
+    - post
+    - patch
+    - put
+    - delete
+
+Pitchd/RequestSpecSavedState:
+  Description: >-
+    A request spec makes at most one coarse assertion on saved state; the
+    model spec owns attributes and edge cases.
+  Enabled: true
+  VersionAdded: '0.3'
+  Include:
+    - "**/spec/requests/**/*.rb"
+
+# ---------------------------------------------------------------------------
+# I18n
+# ---------------------------------------------------------------------------
+
+Pitchd/I18nScopeOption:
+  Description: Write the whole dotted translation key; never pass `scope:`.
+  Enabled: true
+  VersionAdded: '0.3'
+  Include:
+    - "**/app/**/*.rb"
 
 # ---------------------------------------------------------------------------
 # Cross-file cops. Off here and switched on by rubocop-pitchd-index.yml, since

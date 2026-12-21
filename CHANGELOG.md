@@ -3,6 +3,30 @@
 All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- Three cops, all on by default. An app with existing code that breaks them
+  will see offences on upgrade:
+  - `Pitchd/UnprocessableWithoutResubmit`: a request example that asserts a
+    422 after a single `post`/`patch`/`put`/`delete` must also send the
+    corrected input and assert that the second request succeeds. Requests in
+    `before` blocks, or in helpers defined in another file, are not counted.
+  - `Pitchd/RequestSpecSavedState`: a request example reads saved state
+    through `.reload` in at most one expectation, and does not check more than
+    one attribute in it with `have_attributes`.
+  - `Pitchd/I18nScopeOption`: no `scope:` on `t`, `translate`, `I18n.t` or
+    `I18n.translate` under `app/`. `Rails/DotSeparatedKeys` misses a string,
+    constant or variable scope. ERB templates are not Ruby, so RuboCop never
+    reads the calls in them.
+
+### Changed
+
+- `Pitchd/ArrangeActAssertComment` also reports `# Given`, `# When` and
+  `# Then` when the label is the whole comment, with or without a trailing
+  colon. A sentence that starts with one of these words is not reported.
+
 ## [0.2.0] - 2026-12-13
 
 ### Fixed

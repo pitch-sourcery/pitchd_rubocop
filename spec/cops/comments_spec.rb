@@ -41,6 +41,31 @@ RSpec.describe RuboCop::Cop::Pitchd::ArrangeActAssertComment, :config do
     RUBY
   end
 
+  it "flags a Given/When/Then label that is the whole comment" do
+    expect_offense(<<~RUBY)
+      it "closes the card" do
+        # Given
+        ^^^^^^^ Drop the `Given` label. Let the example's name and its `let` names say what it sets up and checks.
+        card = create(:card)
+        # when:
+        ^^^^^^^ Drop the `when` label[...]
+        card.close
+        #  THEN :
+        ^^^^^^^^^ Drop the `THEN` label[...]
+        expect(card).to be_closed
+      end
+    RUBY
+  end
+
+  it "leaves Given/When/Then that begin a sentence alone" do
+    expect_no_offenses(<<~RUBY)
+      # Given that it is always loaded, keep this file light.
+      # When the brand adds a session, the late agency takes it.
+      # Then: nobody is choosing.
+      card.close
+    RUBY
+  end
+
   it "leaves prose that starts with the same words alone" do
     expect_no_offenses(<<~RUBY)
       # Act as the board's owner, who may close it.
