@@ -534,6 +534,110 @@ RSpec.describe RuboCop::Cop::Pitchd::MissingOwnSpec, :config do
     expect_offense(policy, path)
   end
 
+  it "flags a policy inside modules, whatever else the mirrored directory describes" do
+    policy = <<~RUBY
+      module Brands
+        module Projects
+          class ScoringPolicy < ApplicationPolicy
+                ^^^^^^^^^^^^^ `Brands::Projects::ScoringPolicy` has no spec under spec/policies/brands/projects/. Every policy gets a spec covering each role × action.
+            def show?; end
+          end
+        end
+      end
+    RUBY
+    path = index_project({
+      "app/policies/brands/projects/pitch_policy.rb" => "module Brands\n  module Projects\n    class PitchPolicy; end\n  end\nend\n",
+      "spec/policies/brands/projects/pitch_policy_spec.rb" => "RSpec.describe Brands::Projects::PitchPolicy do\nend\n",
+      "app/policies/brands/projects/scoring_policy.rb" => policy
+    }, subject: "app/policies/brands/projects/scoring_policy.rb")
+
+    expect_offense(policy, path)
+  end
+
+  it "accepts a policy inside modules that its own spec describes" do
+    policy = "module Brands\n  class ScoringPolicy < ApplicationPolicy\n    def show?; end\n  end\nend\n"
+    path = index_project({
+      "spec/policies/brands/scoring_policy_spec.rb" => "RSpec.describe Brands::ScoringPolicy do\nend\n",
+      "app/policies/brands/scoring_policy.rb" => policy
+    }, subject: "app/policies/brands/scoring_policy.rb")
+
+    expect_no_offenses(policy, path)
+  end
+
+  it "asks for one spec per file, not one for each class nested in the policy" do
+    policy = <<~RUBY
+      module Brands
+        class ScoringPolicy < ApplicationPolicy
+          class Scope < ApplicationPolicy::Scope
+            def resolve; end
+          end
+        end
+      end
+    RUBY
+    path = index_project({
+      "spec/policies/brands/scoring_policy_spec.rb" => "RSpec.describe Brands::ScoringPolicy do\nend\n",
+      "app/policies/brands/scoring_policy.rb" => policy
+    }, subject: "app/policies/brands/scoring_policy.rb")
+
+    expect_no_offenses(policy, path)
+  end
+
+  it "matches a file to an acronym" do
+    policy = <<~RUBY
+      class APIKeyPolicy < ApplicationPolicy
+            ^^^^^^^^^^^^ `APIKeyPolicy` has no spec under spec/policies/. Every policy gets a spec covering each role × action.
+      end
+    RUBY
+    path = index_project({ "app/policies/api_key_policy.rb" => policy }, subject: "app/policies/api_key_policy.rb")
+
+    expect_offense(policy, path)
+  end
+
+  it "names the concern, not the module around it" do
+    concern = <<~RUBY
+      module Brands
+        module Decider
+               ^^^^^^^ `Brands::Decider` has no spec under spec/policies/concerns/brands/. A concern with behaviour gets its own spec file — the single home for its contract.
+          def decider?(project); end
+        end
+      end
+    RUBY
+    path = index_project({ "app/policies/concerns/brands/decider.rb" => concern }, subject: "app/policies/concerns/brands/decider.rb")
+
+    expect_offense(concern, path)
+  end
+
+  [
+    [ "after `private`", "private\n\n  def decider?; end\n  def curator?; end" ],
+    [ "made private one by one", "private def decider?; end\n  def curator?; end\n  private :curator?" ],
+    [ "after `protected`", "protected\n\n  def decider?; end" ]
+  ].each do |how, body|
+    it "leaves a concern alone when every method is #{how}: the specs of what includes it cover them" do
+      concern = "module Decider\n  extend ActiveSupport::Concern\n\n  #{body}\nend\n"
+      path = index_project({ "app/policies/concerns/decider.rb" => concern }, subject: "app/policies/concerns/decider.rb")
+
+      expect_no_offenses(concern, path)
+    end
+  end
+
+  it "counts a public class method that follows `private`" do
+    concern = <<~RUBY
+      module Publishable
+             ^^^^^^^^^^^ `Publishable` has no spec under spec/models/concerns/. A concern with behaviour gets its own spec file — the single home for its contract.
+        private
+
+        def stamp; end
+
+        class_methods do
+          def publish_all; end
+        end
+      end
+    RUBY
+    path = index_project({ "app/models/concerns/publishable.rb" => concern }, subject: "app/models/concerns/publishable.rb")
+
+    expect_offense(concern, path)
+  end
+
   it "does nothing without the project index" do
     expect_no_offenses(<<~RUBY, "app/policies/article_policy.rb")
       class ArticlePolicy < ApplicationPolicy

@@ -55,6 +55,15 @@ module RuboCop
                      .sort_by { |definition| definition.location.to_file_path }
         end
 
+        # Whether `node` is the class or module its file is named after, which is
+        # the one Rails autoloads from there. The modules around it and the
+        # classes inside it are not. Case and underscores are dropped so that
+        # api_key_policy.rb matches `APIKeyPolicy`.
+        def names_file?(node)
+          constant = node.identifier.const_name.split("::").last
+          constant.downcase.delete("_") == File.basename(processed_source.file_path, ".rb").downcase.delete("_")
+        end
+
         # `/x/app/jobs/foo_job.rb` -> `/x/spec/jobs/foo_job_spec.rb`, the
         # conventional mirror between app/ and spec/.
         def mirrored_spec_path(app_path)

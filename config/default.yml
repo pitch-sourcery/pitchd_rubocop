@@ -654,8 +654,8 @@ Pitchd/ExecutedOutsideOwnSpec:
 
 Pitchd/MissingOwnSpec:
   Description: >-
-    A concern with behaviour and every policy has a spec under the mirrored
-    spec directory.
+    A concern with public methods and every policy has a spec under the
+    mirrored spec directory.
   Enabled: false
   VersionAdded: '0.1'
   Include:

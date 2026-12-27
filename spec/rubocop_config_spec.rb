@@ -246,6 +246,7 @@ RSpec.describe "shipped RuboCop configs" do
         [ "Pitchd/ExecutedOutsideOwnSpec", "spec/models/article_spec.rb" ],
         [ "Pitchd/MissingOwnSpec", "app/models/concerns/publishable.rb" ],
         [ "Pitchd/MissingOwnSpec", "app/policies/article_policy.rb" ],
+        [ "Pitchd/MissingOwnSpec", "app/policies/admin/article_policy.rb" ],
         [ "Pitchd/MailerWithoutPreview", "app/mailers/user_mailer.rb" ],
         [ "Pitchd/MisfiledSpec", "spec/models/account_onboarding_spec.rb" ]
       ])

@@ -206,6 +206,33 @@ RSpec.describe RuboCop::Cop::Pitchd::MailerWithoutPreview, :config do
     expect_offense(mailer, path)
   end
 
+  it "flags a mailer inside a module, by its full name" do
+    mailer = <<~RUBY
+      module Admin
+        class UserMailer < ApplicationMailer
+              ^^^^^^^^^^ `Admin::UserMailer` has no `Admin::UserMailerPreview`. Every mail is previewable in development.
+          def welcome; end
+        end
+      end
+    RUBY
+    path = index_project({
+      "test/mailers/previews/user_mailer_preview.rb" => "class UserMailerPreview < ActionMailer::Preview\n  def welcome; end\nend\n",
+      "app/mailers/admin/user_mailer.rb" => mailer
+    }, subject: "app/mailers/admin/user_mailer.rb")
+
+    expect_offense(mailer, path)
+  end
+
+  it "accepts a mailer inside a module whose preview has every mail" do
+    mailer = "module Admin\n  class UserMailer < ApplicationMailer\n    def welcome; end\n  end\nend\n"
+    path = index_project({
+      "test/mailers/previews/admin/user_mailer_preview.rb" => "class Admin::UserMailerPreview < ActionMailer::Preview\n  def welcome; end\nend\n",
+      "app/mailers/admin/user_mailer.rb" => mailer
+    }, subject: "app/mailers/admin/user_mailer.rb")
+
+    expect_no_offenses(mailer, path)
+  end
+
   it "does nothing without the project index" do
     expect_no_offenses(<<~RUBY)
       class UserMailer < ApplicationMailer
