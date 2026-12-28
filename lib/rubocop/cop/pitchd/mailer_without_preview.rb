@@ -36,12 +36,12 @@ module RuboCop
 
         def on_class(node)
           return unless indexed?
-          return if node.each_ancestor(:class, :module).any?
+          return unless names_file?(node)
 
           mails = public_defs(node.body)
           return if mails.empty?
 
-          mailer = node.identifier.const_name
+          mailer = [ *lexical_nesting_of(node), node.identifier.const_name ].join("::")
           preview_name = "#{mailer}Preview"
           preview = project_index[preview_name]
           return add_offense(node.identifier, message: format(MSG_CLASS, mailer: mailer, preview: preview_name)) if preview.nil?

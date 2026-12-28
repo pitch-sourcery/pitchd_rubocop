@@ -12,10 +12,15 @@ module RuboCop
       # in spec/models/concerns/ is such a reference; a model spec that happens
       # to mention the concern is not, and does not count.
       #
+      # The constant is the one the file is named after, as Rails autoloads it:
+      # `Brands::ScoringPolicy` in app/policies/brands/scoring_policy.rb, not the
+      # `Brands` around it, which any spec in the directory would satisfy.
+      #
       # Runs only when the project index is on (rubocop-pitchd-index.yml). A
-      # concern with no instance methods — associations and scopes only — has no
-      # behaviour to specify and is not reported. Whether the spec that exists
-      # covers the full matrix is judgment, and stays with review.
+      # concern with no public methods is not reported: associations and scopes
+      # are not behaviour to specify, and private methods are covered through
+      # whatever includes them. Whether the spec that exists covers the full
+      # matrix is judgment, and stays with review.
       #
       # @example
       #   # bad — app/models/concerns/publishable.rb, and nothing under
@@ -28,6 +33,7 @@ module RuboCop
       #   RSpec.describe Publishable do
       class MissingOwnSpec < Base
         include IndexHelp
+        include VisibilityHelp
 
         MSG = "`%<name>s` has no spec under %<dir>s/. %<why>s"
         WHY_CONCERN = "A concern with behaviour gets its own spec file — the single home for its contract."
@@ -46,7 +52,7 @@ module RuboCop
 
         def check(node)
           return unless indexed?
-          return if node.each_ancestor(:class, :module).any?
+          return unless names_file?(node)
 
           declaration = resolve_constant_in_index(node.identifier)
           return if declaration.nil?
@@ -64,12 +70,14 @@ module RuboCop
         end
 
         def behaviour?(node)
-          node.body && node.body.each_node(:def).any?
+          node.body && node.body.each_node(:def).any? { |method| node_visibility(method) == :public }
         end
 
         def why_for(spec_dir)
-          if spec_dir.end_with?("/concerns") then WHY_CONCERN
-          elsif spec_dir.end_with?("/policies") then WHY_POLICY
+          segments = app_relative(spec_dir).split("/")
+
+          if segments.include?("concerns") then WHY_CONCERN
+          elsif segments.include?("policies") then WHY_POLICY
           else WHY_DEFAULT
           end
         end

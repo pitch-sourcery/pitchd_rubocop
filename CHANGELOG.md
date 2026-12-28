@@ -3,6 +3,26 @@
 All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- **`Pitchd/MissingOwnSpec` checked the outermost module, not the policy or
+  concern inside it.** For `module Brands; class ScoringPolicy` it asked for a
+  spec that names `Brands`, so any spec in the mirrored directory satisfied it
+  and the policy's own spec could be missing or deleted unseen. It now checks
+  the class or module that the file is named after, by its full name. An app
+  whose policies sit in modules may see offences on upgrade.
+- `Pitchd/MailerWithoutPreview` skipped a mailer inside a module. It now looks
+  for `Admin::UserMailerPreview` when the mailer is `Admin::UserMailer`.
+
+### Changed
+
+- `Pitchd/MissingOwnSpec` no longer reports a concern whose methods are all
+  private or protected. The specs of whatever includes it cover them.
+- `Pitchd/MissingOwnSpec` gives the policy or concern reason in nested
+  directories too, not only directly under `policies/` or `concerns/`.
+
 ## [0.3.0] - 2026-12-21
 
 ### Added
